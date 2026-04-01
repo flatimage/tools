@@ -21,7 +21,7 @@ cd "${ROOT_DIR}"
 # Remote versions
 declare -A VERSION_REMOTE=(
   [bash]="5.3"
-  [dwarfs]="v0.15.3"
+  [dwarfs]="v0.15.1-1"
   [flatroot]="v0.1.0"
 )
 
@@ -60,7 +60,7 @@ declare -A SOURCE=(
   [busybox]="https://github.com/mirror/busybox.git"
   [bwrap]="https://github.com/containers/bubblewrap"
   [ciopfs]="https://github.com/martanne/ciopfs"
-  [dwarfs]="https://github.com/mhx/dwarfs"
+  [dwarfs]="https://github.com/ruanformigoni/dwarfs"
   [flatroot]="https://github.com/flatimage/flatroot"
   [imagemagick]="https://github.com/ImageMagick/ImageMagick"
   [overlayfs]="https://github.com/containers/fuse-overlayfs"
