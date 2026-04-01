@@ -79,14 +79,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="v3-$(date +%Y%m%d)"
+          TAG="v3-$(date +%Y%m%d%H%M)"
           gh release create "$TAG" --title "$TAG" --notes "Commit: ${GITHUB_SHA}" --target "$GITHUB_SHA"
           gh release upload "$TAG" dist/* --clobber
 
       - name: Create release (Gitea)
         if: ${{ !contains(github.server_url, 'github.com') }}
         run: |
-          TAG="v3-$(date +%Y%m%d)"
+          TAG="v3-$(date +%Y%m%d%H%M)"
           tea login add \
             --name current \
             --url "${{ env.GITHUB_SERVER_URL }}" \
