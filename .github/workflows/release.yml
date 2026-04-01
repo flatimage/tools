@@ -7,7 +7,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        tool: [bash, busybox, bwrap, ciopfs, dwarfs, imagemagick, overlayfs, unionfs]
+        tool: [bash, busybox, bwrap, ciopfs, dwarfs, flatroot, imagemagick, overlayfs, unionfs]
         arch: [x86_64]
     steps:
       - name: Checkout code
@@ -26,6 +26,8 @@ jobs:
 
       - name: Build ${{ matrix.tool }} for ${{ matrix.arch }}
         run: ./scripts/release.sh ${{ matrix.tool }} ${{ matrix.arch }}
+        env:
+          FLATROOT_URL_RELEASE: ${{ secrets.FLATROOT_URL_RELEASE }}
 
       - name: Set permissions for dist directory
         run: |
