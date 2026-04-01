@@ -1,0 +1,138 @@
+#!/usr/bin/env bash
+######################################################################
+# release.sh — Build and package a tool binary
+#
+# Usage: ./scripts/release.sh <tool> <arch>
+#   e.g.: ./scripts/release.sh bash x86_64
+#         ./scripts/release.sh dwarfs x86_64
+######################################################################
+set -euo pipefail
+
+TOOL="${1:?Usage: $0 <tool> <arch>}"
+ARCH="${2:?Usage: $0 <tool> <arch>}"
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+ROOT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
+
+cd "${ROOT_DIR}"
+
+# ── Per-tool configuration ──────────────────────────────────────────
+
+# Remote versions
+declare -A VERSION_REMOTE=(
+  [bash]="5.3"
+  [dwarfs]="v0.15.3"
+)
+
+# Binary path inside the container
+declare -A CONTAINER_BINARY=(
+  [bash]="/dist/bash"
+  [busybox]="/build/busybox/busybox"
+  [bwrap]="/build/bwrap/build/bwrap"
+  [ciopfs]="/build/ciopfs/ciopfs"
+  [dwarfs]="/dist/dwarfs_aio"
+  [imagemagick]="/dist/magick"
+  [overlayfs]="/build/overlayfs/fuse-overlayfs"
+  [unionfs]="/dist/unionfs"
+)
+
+# Version extraction command (applied to ./dist/<tool>-<arch>)
+declare -A VERSION_CMD=(
+  [bash]='--version | head -n1 | awk "{print \$4}"'
+  [busybox]='| head -1 | awk "{print \$2}"'
+  [bwrap]='--version | awk "{print \$2}"'
+  [ciopfs]='--version 2>&1 | awk "{print \$2}"'
+  [dwarfs]='--version | grep -m1 dwarfs-universal | awk "{print \$2}" | sed "s/(v/v/"'
+  [imagemagick]='--version | head -n1 | awk "{print \$3}"'
+  [overlayfs]='--version | head -n1 | awk "{print \$3}"'
+  [unionfs]='--version | head -n1 | awk "{print \$3}"'
+)
+
+# Source URLs
+declare -A SOURCE=(
+  [bash]="http://ftpmirror.gnu.org/gnu/bash/bash-${VERSION_REMOTE[bash]}.tar.gz"
+  [busybox]="https://github.com/mirror/busybox.git"
+  [bwrap]="https://github.com/containers/bubblewrap"
+  [ciopfs]="https://github.com/martanne/ciopfs"
+  [dwarfs]="https://github.com/mhx/dwarfs"
+  [imagemagick]="https://github.com/ImageMagick/ImageMagick"
+  [overlayfs]="https://github.com/containers/fuse-overlayfs"
+  [unionfs]="https://github.com/rpodgorny/unionfs-fuse"
+)
+
+# License flags (space-separated pairs: "type url type url ...")
+declare -A LICENSE=(
+  [bash]="GPL-3.0 https://www.gnu.org/licenses/gpl.html"
+  [busybox]="GPLv2 https://www.busybox.net/license.html"
+  [bwrap]="LGPLv2+ https://github.com/containers/bubblewrap/blob/main/LICENSE"
+  [ciopfs]="GPLv2 https://github.com/martanne/ciopfs/blob/master/ciopfs.c"
+  [dwarfs]="MIT https://github.com/mhx/dwarfs/blob/main/LICENSE GPL-3.0 https://github.com/mhx/dwarfs/blob/main/LICENSE.GPL-3.0"
+  [imagemagick]="imagemagick https://imagemagick.org/script/license.php"
+  [overlayfs]="GPL-2.0 https://github.com/containers/fuse-overlayfs/blob/main/COPYING"
+  [unionfs]="BSD-3-clause https://github.com/rpodgorny/unionfs-fuse/blob/master/LICENSE"
+)
+
+# Docker build args (space-separated KEY=VALUE pairs)
+declare -A BUILD_ARGS=(
+  [bash]="BASH_VERSION=${VERSION_REMOTE[bash]}"
+  [dwarfs]="DWARFS_VERSION=${VERSION_REMOTE[dwarfs]} ARCH=${ARCH} DWARFS_SOURCE=${SOURCE[dwarfs]}"
+)
+
+# ── Validation ──────────────────────────────────────────────────────
+
+[[ -v "CONTAINER_BINARY[${TOOL}]" ]] || { echo "Unknown tool: ${TOOL}" >&2; exit 1; }
+
+# ── Build ───────────────────────────────────────────────────────────
+
+DIST_BINARY="./dist/${TOOL}-${ARCH}"
+
+mkdir -p dist
+
+# Build args
+BUILD_ARG_FLAGS=""
+if [[ -v "BUILD_ARGS[${TOOL}]" ]]; then
+  for arg in ${BUILD_ARGS[${TOOL}]}; do
+    BUILD_ARG_FLAGS+=" --build-arg ${arg}"
+  done
+fi
+
+echo "==> Building ${TOOL} for ${ARCH}"
+docker build --platform "${ARCH}" \
+  ${BUILD_ARG_FLAGS} \
+  -f "docker/${TOOL}.dockerfile" \
+  -t "${TOOL}:latest" .
+
+echo "==> Extracting binary"
+CONTAINER_ID=$(docker create --platform "${ARCH}" "${TOOL}:latest")
+docker cp "${CONTAINER_ID}:${CONTAINER_BINARY[${TOOL}]}" "${DIST_BINARY}"
+docker rm "${CONTAINER_ID}" > /dev/null
+
+# ── Metadata ────────────────────────────────────────────────────────
+
+echo "==> Generating metadata"
+SHA="$(sha256sum "${DIST_BINARY}" | awk '{print $1}')"
+VERSION="$(bash -c "${DIST_BINARY} ${VERSION_CMD[${TOOL}]}")"
+
+# Build license flags
+LICENSE_FLAGS=""
+read -ra license_pairs <<< "${LICENSE[${TOOL}]}"
+for ((i=0; i<${#license_pairs[@]}; i+=2)); do
+  LICENSE_FLAGS+=" --license ${license_pairs[i]} ${license_pairs[i+1]}"
+done
+
+"${SCRIPT_DIR}/metadata.sh" \
+  --version "${VERSION}" \
+  --source "${SOURCE[${TOOL}]}" \
+  --sha "${SHA}" \
+  ${LICENSE_FLAGS} \
+  > "./dist/${TOOL}-metadata.json"
+
+# ── Validation ──────────────────────────────────────────────────────
+
+METADATA="./dist/${TOOL}-metadata.json"
+
+[[ -f "${DIST_BINARY}" ]] || { echo "ERROR: binary not found: ${DIST_BINARY}" >&2; exit 1; }
+[[ -f "${METADATA}" ]]    || { echo "ERROR: metadata not found: ${METADATA}" >&2; exit 1; }
+[[ -s "${METADATA}" ]]    || { echo "ERROR: metadata is empty: ${METADATA}" >&2; exit 1; }
+
+echo "==> Done: ${DIST_BINARY}"

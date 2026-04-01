@@ -1,0 +1,18 @@
+[submodule "upstream/busybox"]
+	path = upstream/busybox
+	url = https://github.com/mirror/busybox.git
+[submodule "upstream/bwrap"]
+	path = upstream/bwrap
+	url = https://github.com/containers/bubblewrap.git
+[submodule "upstream/ciopfs"]
+	path = upstream/ciopfs
+	url = https://github.com/martanne/ciopfs.git
+[submodule "upstream/imagemagick"]
+	path = upstream/imagemagick
+	url = https://github.com/ImageMagick/ImageMagick.git
+[submodule "upstream/overlayfs"]
+	path = upstream/overlayfs
+	url = https://github.com/containers/fuse-overlayfs.git
+[submodule "upstream/unionfs"]
+	path = upstream/unionfs
+	url = https://github.com/rpodgorny/unionfs-fuse.git
