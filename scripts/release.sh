@@ -4,7 +4,9 @@
 #
 # Usage: ./scripts/release.sh <tool> <arch>
 #   e.g.: ./scripts/release.sh bash x86_64
-#         ./scripts/release.sh dwarfs x86_64
+#         ./scripts/release.sh dwarfs aarch64
+#
+# Arch names use uname -m convention: x86_64, aarch64, armv7l, i686, riscv64
 ######################################################################
 set -euo pipefail
 
@@ -16,17 +18,32 @@ ROOT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
 cd "${ROOT_DIR}"
 
+# ── Arch mapping ──────────────────────────────────────────────────
+
+# Map uname -m arch to Docker platform string
+declare -A DOCKER_PLATFORM=(
+  [x86_64]="linux/amd64"
+  [aarch64]="linux/arm64"
+  [armv7l]="linux/arm/v7"
+  [i686]="linux/386"
+  [riscv64]="linux/riscv64"
+)
+
+[[ -v "DOCKER_PLATFORM[${ARCH}]" ]] || { echo "Unknown arch: ${ARCH}" >&2; exit 1; }
+
 # ── Per-tool configuration ──────────────────────────────────────────
 
 # Remote versions
 declare -A VERSION_REMOTE=(
   [bash]="5.3"
-  [dwarfs]="v0.15.1-1"
+  [dwarfs]="v0.15.1-2"
   [flatroot]="v0.1.0"
 )
 
 # External URL overrides (env var → default)
-FLATROOT_URL_RELEASE="${FLATROOT_URL_RELEASE:-https://github.com/flatimage/flatroot/releases/download/${VERSION_REMOTE[flatroot]}/flatroot-amd64}"
+# FLATROOT_URL_RELEASE is a base URL (download directory); the arch-specific filename is appended
+FLATROOT_URL_BASE="${FLATROOT_URL_RELEASE:-https://github.com/flatimage/flatroot/releases/download/${VERSION_REMOTE[flatroot]}}"
+FLATROOT_URL="${FLATROOT_URL_BASE}/flatroot-linux-${ARCH}"
 
 # Binary path inside the container
 declare -A CONTAINER_BINARY=(
@@ -41,17 +58,17 @@ declare -A CONTAINER_BINARY=(
   [unionfs]="/dist/unionfs"
 )
 
-# Version extraction command (applied to ./dist/<tool>-<arch>)
-declare -A VERSION_CMD=(
-  [bash]='--version | head -n1 | awk "{print \$4}"'
-  [busybox]='| head -1 | awk "{print \$2}"'
-  [bwrap]='--version | awk "{print \$2}"'
-  [ciopfs]='--version 2>&1 | awk "{print \$2}"'
-  [dwarfs]='--version | grep -m1 dwarfs-universal | awk "{print \$2}" | sed "s/(v/v/"'
-  [flatroot]='--version | awk "{print \$2}"'
-  [imagemagick]='--version | head -n1 | awk "{print \$3}"'
-  [overlayfs]='--version | head -n1 | awk "{print \$3}"'
-  [unionfs]='--version | head -n1 | awk "{print \$3}"'
+# Version extraction regex (applied to: strings <binary> | grep -oP <pattern>)
+# Extracts version from the binary's embedded strings without running it.
+# Tools not listed here use VERSION_REMOTE instead.
+declare -A VERSION_REGEX=(
+  [bash]='@\(#\)Bash version \K[^ ]+'
+  [busybox]='^%s \K[0-9]+\.[0-9]+\.[0-9]+[^ ]*'
+  [bwrap]='bubblewrap \K[0-9]+\.[0-9]+\.[0-9]+'
+  [ciopfs]='%s: \K[0-9]+\.[0-9]+'
+  [imagemagick]='ImageMagick \K[0-9]+\.[0-9]+\.[0-9]+-[0-9]+'
+  [overlayfs]='^[0-9]+\.[0-9]+-?[a-z]*$'
+  [unionfs]='unionfs-fuse version: \K[0-9]+\.[0-9]+'
 )
 
 # Source URLs
@@ -84,7 +101,7 @@ declare -A LICENSE=(
 declare -A BUILD_ARGS=(
   [bash]="BASH_VERSION=${VERSION_REMOTE[bash]}"
   [dwarfs]="DWARFS_VERSION=${VERSION_REMOTE[dwarfs]} ARCH=${ARCH} DWARFS_SOURCE=${SOURCE[dwarfs]}"
-  [flatroot]="FLATROOT_URL_RELEASE=${FLATROOT_URL_RELEASE}"
+  [flatroot]="FLATROOT_URL_RELEASE=${FLATROOT_URL}"
 )
 
 # ── Validation ──────────────────────────────────────────────────────
@@ -93,7 +110,7 @@ declare -A BUILD_ARGS=(
 
 # ── Build ───────────────────────────────────────────────────────────
 
-DIST_BINARY="./dist/${TOOL}-${ARCH}"
+DIST_BINARY="./dist/${TOOL}-linux-${ARCH}"
 
 mkdir -p dist
 
@@ -105,14 +122,16 @@ if [[ -v "BUILD_ARGS[${TOOL}]" ]]; then
   done
 fi
 
-echo "==> Building ${TOOL} for ${ARCH}"
-docker build --platform "${ARCH}" \
+IMAGE_TAG="${TOOL}:${ARCH}"
+
+echo "==> Building ${TOOL} for ${ARCH} (${DOCKER_PLATFORM[${ARCH}]})"
+docker build --platform "${DOCKER_PLATFORM[${ARCH}]}" \
   ${BUILD_ARG_FLAGS} \
   -f "docker/${TOOL}.dockerfile" \
-  -t "${TOOL}:latest" .
+  -t "${IMAGE_TAG}" .
 
 echo "==> Extracting binary"
-CONTAINER_ID=$(docker create --platform "${ARCH}" "${TOOL}:latest")
+CONTAINER_ID=$(docker create --platform "${DOCKER_PLATFORM[${ARCH}]}" "${IMAGE_TAG}")
 docker cp "${CONTAINER_ID}:${CONTAINER_BINARY[${TOOL}]}" "${DIST_BINARY}"
 docker rm "${CONTAINER_ID}" > /dev/null
 
@@ -120,7 +139,17 @@ docker rm "${CONTAINER_ID}" > /dev/null
 
 echo "==> Generating metadata"
 SHA="$(sha256sum "${DIST_BINARY}" | awk '{print $1}')"
-VERSION="$(bash -c "${DIST_BINARY} ${VERSION_CMD[${TOOL}]}")"
+
+# Extract version from binary strings (no execution needed, works cross-arch).
+# Falls back to VERSION_REMOTE for download-only tools (dwarfs, flatroot).
+if [[ -v "VERSION_REGEX[${TOOL}]" ]]; then
+  VERSION="$(strings "${DIST_BINARY}" | grep -oP "${VERSION_REGEX[${TOOL}]}" | head -1)"
+  [[ -n "${VERSION}" ]] || { echo "ERROR: failed to extract version from ${DIST_BINARY}" >&2; exit 1; }
+elif [[ -v "VERSION_REMOTE[${TOOL}]" ]]; then
+  VERSION="${VERSION_REMOTE[${TOOL}]}"
+else
+  echo "ERROR: no version extraction method for ${TOOL}" >&2; exit 1
+fi
 
 # Build license flags
 LICENSE_FLAGS=""

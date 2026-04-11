@@ -8,7 +8,7 @@ jobs:
       fail-fast: false
       matrix:
         tool: [bash, busybox, bwrap, ciopfs, dwarfs, flatroot, imagemagick, overlayfs, unionfs]
-        arch: [x86_64]
+        arch: [x86_64, aarch64, armv7l, i686, riscv64]
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -25,9 +25,26 @@ jobs:
           cd jo-1.9 && autoreconf -i && ./configure && make && sudo make install
 
       - name: Build ${{ matrix.tool }} for ${{ matrix.arch }}
-        run: ./scripts/release.sh ${{ matrix.tool }} ${{ matrix.arch }}
         env:
           FLATROOT_URL_RELEASE: ${{ vars.FLATROOT_URL_RELEASE }}
+        run: |
+          # QEMU user-mode emulation randomly segfaults compilers on some
+          # architectures. Retry only when the build output
+          # contains a segfault signature. Docker layer cache + make/ninja
+          # incremental builds make retries resume from the last .o file.
+          for attempt in $(seq 5); do
+            if ./scripts/release.sh ${{ matrix.tool }} ${{ matrix.arch }} 2>&1 | tee /tmp/build.log; then
+              exit 0
+            fi
+            if grep -qi "Segmentation fault\|signal 11\|signal: 11\|SIGSEGV" /tmp/build.log; then
+              echo "::warning::Attempt $attempt failed due to QEMU segfault, retrying..."
+              continue
+            fi
+            echo "::error::Build failed (not a segfault)"
+            exit 1
+          done
+          echo "::error::All 5 attempts failed due to QEMU segfaults"
+          exit 1
 
       - name: Set permissions for dist directory
         run: |

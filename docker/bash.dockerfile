@@ -1,7 +1,10 @@
-FROM alpine:latest
+FROM alpine:3.20
 
 # Install deps
-RUN apk update && apk add alpine-sdk gnupg bash autoconf bison wget tar ncurses-libs
+RUN apk update && apk add alpine-sdk gnupg bash autoconf bison wget tar ncurses-libs clang
+
+# Use clang — GCC segfaults under QEMU emulation on non-x86_64
+ENV CC=clang
 
 ARG BASH_VERSION
 
@@ -16,14 +19,14 @@ COPY patches/bash.patch /build/
 RUN cd /build && patch -p1 < bash.patch
 WORKDIR /build/bash
 
-# Set compilation flags
-ENV CFLAGS="${CFLAGS:-} -Os -static"
-ENV CPPFLAGS="$CFLAGS"
+# Set compilation flags (-O0: optimizer triggers QEMU segfaults on some architectures)
+ENV CFLAGS="-O0 -static"
+ENV CPPFLAGS="-O0 -static"
 
 # Compile bash
 RUN autoconf -f
-RUN ./configure --without-bash-malloc --enable-silent-rules
-RUN make -s -j$(nproc)
+RUN ./configure --without-bash-malloc --disable-nls
+RUN make -s -j1
 
 # Copy static binary
 RUN mkdir -p /dist
