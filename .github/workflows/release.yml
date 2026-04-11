@@ -27,7 +27,7 @@ jobs:
       - name: Build ${{ matrix.tool }} for ${{ matrix.arch }}
         run: ./scripts/release.sh ${{ matrix.tool }} ${{ matrix.arch }}
         env:
-          FLATROOT_URL_RELEASE: ${{ secrets.FLATROOT_URL_RELEASE }}
+          FLATROOT_URL_RELEASE: ${{ vars.FLATROOT_URL_RELEASE }}
 
       - name: Set permissions for dist directory
         run: |
