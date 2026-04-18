@@ -125,7 +125,7 @@ fi
 IMAGE_TAG="${TOOL}:${ARCH}"
 
 echo "==> Building ${TOOL} for ${ARCH} (${DOCKER_PLATFORM[${ARCH}]})"
-docker build --platform "${DOCKER_PLATFORM[${ARCH}]}" \
+docker build --no-cache --platform "${DOCKER_PLATFORM[${ARCH}]}" \
   ${BUILD_ARG_FLAGS} \
   -f "docker/${TOOL}.dockerfile" \
   -t "${IMAGE_TAG}" .
