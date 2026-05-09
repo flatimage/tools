@@ -37,13 +37,18 @@ declare -A DOCKER_PLATFORM=(
 declare -A VERSION_REMOTE=(
   [bash]="5.3"
   [dwarfs]="v0.15.1-2"
+  [flatcapsule]="v0.1.0"
   [flatroot]="v0.1.0"
 )
 
 # External URL overrides (env var → default)
-# FLATROOT_URL_RELEASE is a base URL (download directory); the arch-specific filename is appended
-FLATROOT_URL_BASE="${FLATROOT_URL_RELEASE:-https://github.com/flatimage/flatroot/releases/download/${VERSION_REMOTE[flatroot]}}"
+# FLATROOT_URL_RELEASE / FLATCAPSULE_URL_RELEASE are base URLs (download directory);
+# the arch-specific filename is appended.
+FLATROOT_URL_BASE="${FLATROOT_URL_RELEASE:-https://github.com/flatroot/flatroot/releases/download/${VERSION_REMOTE[flatroot]}}"
 FLATROOT_URL="${FLATROOT_URL_BASE}/flatroot-linux-${ARCH}"
+
+FLATCAPSULE_URL_BASE="${FLATCAPSULE_URL_RELEASE:-https://github.com/flatcapsule/flatcapsule/releases/download/${VERSION_REMOTE[flatcapsule]}}"
+FLATCAPSULE_URL="${FLATCAPSULE_URL_BASE}/flatcapsule-linux-${ARCH}"
 
 # Binary path inside the container
 declare -A CONTAINER_BINARY=(
@@ -52,6 +57,7 @@ declare -A CONTAINER_BINARY=(
   [bwrap]="/build/bwrap/build/bwrap"
   [ciopfs]="/build/ciopfs/ciopfs"
   [dwarfs]="/dist/dwarfs_aio"
+  [flatcapsule]="/dist/flatcapsule"
   [flatroot]="/dist/flatroot"
   [imagemagick]="/dist/magick"
   [overlayfs]="/build/overlayfs/fuse-overlayfs"
@@ -78,6 +84,7 @@ declare -A SOURCE=(
   [bwrap]="https://github.com/containers/bubblewrap"
   [ciopfs]="https://github.com/martanne/ciopfs"
   [dwarfs]="https://github.com/ruanformigoni/dwarfs"
+  [flatcapsule]="https://github.com/flatimage/flatcapsule"
   [flatroot]="https://github.com/flatimage/flatroot"
   [imagemagick]="https://github.com/ImageMagick/ImageMagick"
   [overlayfs]="https://github.com/containers/fuse-overlayfs"
@@ -91,6 +98,7 @@ declare -A LICENSE=(
   [bwrap]="LGPLv2+ https://github.com/containers/bubblewrap/blob/main/LICENSE"
   [ciopfs]="GPLv2 https://github.com/martanne/ciopfs/blob/master/ciopfs.c"
   [dwarfs]="MIT https://github.com/mhx/dwarfs/blob/main/LICENSE GPL-3.0 https://github.com/mhx/dwarfs/blob/main/LICENSE.GPL-3.0"
+  [flatcapsule]="Apache-2.0 https://github.com/flatimage/flatcapsule/blob/master/LICENSE"
   [flatroot]="MIT https://github.com/flatimage/flatroot/blob/main/LICENSE"
   [imagemagick]="imagemagick https://imagemagick.org/script/license.php"
   [overlayfs]="GPL-2.0 https://github.com/containers/fuse-overlayfs/blob/main/COPYING"
@@ -101,6 +109,7 @@ declare -A LICENSE=(
 declare -A BUILD_ARGS=(
   [bash]="BASH_VERSION=${VERSION_REMOTE[bash]}"
   [dwarfs]="DWARFS_VERSION=${VERSION_REMOTE[dwarfs]} ARCH=${ARCH} DWARFS_SOURCE=${SOURCE[dwarfs]}"
+  [flatcapsule]="FLATCAPSULE_URL_RELEASE=${FLATCAPSULE_URL}"
   [flatroot]="FLATROOT_URL_RELEASE=${FLATROOT_URL}"
 )
 

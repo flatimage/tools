@@ -11,6 +11,7 @@ Static tool binaries embedded into [FlatImage](https://github.com/flatimage/flat
 | [bubblewrap](https://github.com/containers/bubblewrap) | Unprivileged sandboxing (patched: `--error-fd`, EBUSY retry) | git submodule | LGPLv2+ |
 | [ciopfs](https://github.com/martanne/ciopfs) | Case-insensitive FUSE overlay | git submodule | GPLv2 |
 | [DwarFS](https://github.com/mhx/dwarfs) | Compressed read-only filesystem | pre-built binary | MIT / GPL-3.0 |
+| [flatcapsule](https://github.com/flatimage/flatcapsule) | Host GPU-driver capture (capsule manifest) | pre-built binary | Apache-2.0 |
 | [flatroot](https://github.com/flatimage/flatroot) | Generic rootfs bootstrapper | pre-built binary | MIT |
 | [ImageMagick](https://github.com/ImageMagick/ImageMagick) | Image processing (icon conversion) | git submodule | ImageMagick |
 | [fuse-overlayfs](https://github.com/containers/fuse-overlayfs) | User-space overlay filesystem | git submodule | GPL-2.0 |
@@ -46,7 +47,7 @@ with version, source URL, SHA-256 hash, and license information.
 ## CI / Releases
 
 The GitHub Actions workflow (`.github/workflows/release.yml`) runs on `workflow_dispatch`
-and builds a **9 x 5 matrix** (tool x arch = 45 jobs). All artifacts are collected and
+and builds a **10 x 5 matrix** (tool x arch = 50 jobs). All artifacts are collected and
 published as a GitHub (or Gitea) release tagged `v3-YYYYMMDDHHMM`.
 
 Cross-compilation uses Docker with QEMU user-mode emulation. All compiled tools use

@@ -7,7 +7,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        tool: [bash, busybox, bwrap, ciopfs, dwarfs, flatroot, imagemagick, overlayfs, unionfs]
+        tool: [bash, busybox, bwrap, ciopfs, dwarfs, flatcapsule, flatroot, imagemagick, overlayfs, unionfs]
         #arch: [x86_64, aarch64, armv7l, i686, riscv64]
         arch: [x86_64]
     steps:
@@ -28,6 +28,7 @@ jobs:
       - name: Build ${{ matrix.tool }} for ${{ matrix.arch }}
         env:
           FLATROOT_URL_RELEASE: ${{ vars.FLATROOT_URL_RELEASE }}
+          FLATCAPSULE_URL_RELEASE: ${{ vars.FLATCAPSULE_URL_RELEASE }}
         run: |
           # QEMU user-mode emulation randomly segfaults compilers on some
           # architectures. Retry only when the build output
